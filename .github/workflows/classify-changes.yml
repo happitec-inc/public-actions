@@ -13,7 +13,8 @@ name: Classify Changes
 # Pair it with the `skip` input of swift-test.yml or bash-test.yml, so the skip
 # happens INSIDE the reusable and the required check keeps its
 # `<caller> / test` name. Do not put the run-tests condition in the caller
-# job's `if:` instead: a job skipped at the caller reports a check named `test`, never `test / test`, and a required `test / test` never arrives.
+# job's `if:` instead: a job skipped at the caller reports a check named
+# `test`, never `test / test`, and a required `test / test` never arrives.
 #
 # The caller job does need `if: ${{ !cancelled() }}`. Without it, a failure of
 # this job skips the caller's test job through needs:, and unless
