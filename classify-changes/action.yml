@@ -1,0 +1,47 @@
+name: 'Classify changes'
+description: >
+  Outputs run-tests=false only when the triggering event is a pull_request and
+  every file it changes (base...head) matches one of the caller's skippable
+  globs; every other case, failures included, gives run-tests=true. Run it from
+  a full-history checkout of the PR's repository. The logic lives in
+  classify-changes.sh, which tests/classify-changes-test.sh drives against
+  throwaway git repos. Normally used through
+  .github/workflows/classify-changes.yml, not directly.
+
+inputs:
+  event-name:
+    description: 'github.event_name'
+    required: true
+  base-sha:
+    description: 'github.event.pull_request.base.sha'
+    required: false
+    default: ''
+  head-sha:
+    description: 'github.event.pull_request.head.sha'
+    required: false
+    default: ''
+  skippable-paths:
+    description: 'Newline-separated globs. Glob rules are in the header of classify-changes.sh.'
+    required: false
+    default: ''
+
+outputs:
+  run-tests:
+    description: "'true' or 'false'."
+    value: ${{ steps.classify.outputs.run-tests }}
+  reason:
+    description: 'One word naming why (see the header of classify-changes.sh).'
+    value: ${{ steps.classify.outputs.reason }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Classify changed files
+      id: classify
+      shell: bash
+      env:
+        EVENT_NAME: ${{ inputs.event-name }}
+        BASE_SHA: ${{ inputs.base-sha }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+        SKIPPABLE_PATHS: ${{ inputs.skippable-paths }}
+      run: bash "$GITHUB_ACTION_PATH/classify-changes.sh"

@@ -1,0 +1,120 @@
+name: Classify Changes
+# Reusable workflow: an early, Linux-only pass that says whether a pull
+# request's tests can be skipped because it only touches skippable paths
+# (docs, plans, ...).
+#
+# Output run-tests is 'false' only when the event is pull_request, the
+# skippable-paths list is non-empty, git can diff the PR's base...head, the
+# diff names at least one file, and every one matches a glob. Everything else
+# gives 'true': pushes to main, merge_group, an empty list, a missing base,
+# a failed checkout or diff, an empty diff, or any file outside the list.
+# Output reason names which case applied.
+#
+# Pair it with the `skip` input of swift-test.yml or bash-test.yml, so the skip
+# happens INSIDE the reusable and the required check keeps its
+# `<caller> / test` name. Do not put the run-tests condition in the caller
+# job's `if:` instead: a job skipped at the caller reports a check named
+# `test`, never `test / test`, and a required `test / test` never arrives.
+#
+# The caller job does need `if: ${{ !cancelled() }}`. Without it, a failure of
+# this job skips the caller's test job through needs:, and unless
+# `<caller> / test` is a required check the PR can merge untested.
+# With it, the output is empty and the tests run. That is also why to compare
+# with == 'false', not != 'true': an empty output must not mean "skip".
+#
+# A job with its own runs-on: takes
+#   if: ${{ !cancelled() && needs.classify.outputs.run-tests != 'false' }}
+# A job that needs other jobs too adds && needs.<job>.result == 'success' for
+# each, because !cancelled() alone runs it after they fail.
+#
+# Why git and not the pulls/files API: the API needs the caller to grant
+# pull-requests: read (callers grant contents: read) and caps at 3000 files.
+# A full-history, blob-less clone guarantees the merge base for base...head
+# and needs only contents: read. History arrives without file contents (only
+# the checked-out tree's are downloaded): diff --name-only --no-renames reads
+# trees, not files.
+#
+# The logic is classify-changes/classify-changes.sh, reached through the
+# classify-changes composite action in this repo. Glob rules are in its header.
+#
+# Caller example (.github/workflows/test.yml):
+#   on:
+#     pull_request:
+#     push:
+#       branches: [main]
+#   permissions:
+#     contents: read
+#   jobs:
+#     classify:
+#       uses: happitec-inc/public-actions/.github/workflows/classify-changes.yml@main
+#       with:
+#         runner: ${{ vars.RUNNER_LINUX || '["ubuntu-latest"]' }}
+#         skippable-paths: |
+#           docs/**
+#           **/*.md
+#     test:
+#       needs: classify
+#       if: ${{ !cancelled() }}
+#       uses: happitec-inc/public-actions/.github/workflows/swift-test.yml@main
+#       with:
+#         runner: ${{ vars.RUNNER_MACOS || '["macos-26"]' }}
+#         skip: ${{ needs.classify.outputs.run-tests == 'false' }}
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: 'Runner label as a JSON array string. Recommended caller pattern is vars.RUNNER_LINUX with a JSON-array fallback. Defaults to ["ubuntu-latest"].'
+        required: false
+        default: '["ubuntu-latest"]'
+        type: string
+      skippable-paths:
+        description: |
+          Newline-separated globs, matched against repo-relative paths. When
+          every file a pull request changes matches one, run-tests is 'false'.
+          * stays within one directory, ** as a whole segment spans any number
+          of directories (docs/**, **/*.md), and wildcards never match a name
+          that starts with "." (write .github/ISSUE_TEMPLATE/** to include one).
+          Blank lines and lines starting with # are ignored. An empty list
+          always gives 'true'.
+        required: true
+        type: string
+    outputs:
+      run-tests:
+        description: "'true' to run tests, 'false' when the PR only changes skippable paths."
+        value: ${{ jobs.classify.outputs.run-tests }}
+      reason:
+        description: 'One word naming why (not-pull-request, no-globs, missing-sha, invalid-sha, diff-failed, no-changes, unmatched, all-skippable).'
+        value: ${{ jobs.classify.outputs.reason }}
+
+permissions:
+  contents: read
+
+jobs:
+  classify:
+    runs-on: ${{ fromJson(inputs.runner) }}
+    permissions:
+      contents: read
+    outputs:
+      run-tests: ${{ steps.classify.outputs.run-tests }}
+      reason: ${{ steps.classify.outputs.reason }}
+    steps:
+      # A failed checkout leaves no repository, the diff then fails, and the
+      # classifier answers 'true'. So the step may fail without failing the job.
+      - name: Checkout caller repository (full history, blob-less)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Classify changed files
+        id: classify
+        uses: happitec-inc/public-actions/classify-changes@main
+        with:
+          event-name: ${{ github.event_name }}
+          base-sha: ${{ github.event.pull_request.base.sha }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
+          skippable-paths: ${{ inputs.skippable-paths }}
