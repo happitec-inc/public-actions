@@ -1,0 +1,132 @@
+name: Test Classify Changes
+
+# classifier    tests/classify-changes-test.sh drives classify-changes.sh
+#               against throwaway git repos: every safe default, the skip
+#               cases, and the ** and dotfile rules.
+# live-diff     The action on this run's real event and checkout. On a PR, a
+#               list that matches nothing must give true/unmatched, and a list
+#               that matches everything must give false/all-skippable.
+# skip-inside*  swift-test.yml and bash-test.yml with skip: true.
+# run-bash      bash-test.yml with skip: false: the control.
+# skip-at-caller
+#               swift-test.yml skipped by if: on the caller job (the trap).
+# skip-checks   Reads this run's jobs from the API and asserts how each one
+#               reported (tests/assert-skip-check-runs.sh).
+#
+# Not covered here: classify-changes.yml itself. It calls the action at @main,
+# so a caller repo's pull requests prove that path.
+
+on:
+  pull_request:
+    paths:
+      - 'classify-changes/**'
+      - 'tests/classify-changes-test.sh'
+      - 'tests/assert-skip-check-runs.sh'
+      - '.github/workflows/classify-changes.yml'
+      - '.github/workflows/test-classify-changes.yml'
+      - '.github/workflows/swift-test.yml'
+      - '.github/workflows/bash-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+
+jobs:
+  classifier:
+    name: Classifier rules (hermetic)
+    runs-on: ${{ fromJson(vars.RUNNER_LINUX || '["ubuntu-latest"]') }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Run classify-changes test suite
+        run: bash tests/classify-changes-test.sh
+
+  live-diff:
+    name: Classifier on this run's real diff
+    runs-on: ${{ fromJson(vars.RUNNER_LINUX || '["ubuntu-latest"]') }}
+    steps:
+      - name: Checkout repository (full history, blob-less)
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Classify against a list that matches nothing
+        id: none
+        uses: ./classify-changes
+        with:
+          event-name: ${{ github.event_name }}
+          base-sha: ${{ github.event.pull_request.base.sha }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
+          skippable-paths: 'no-such-directory/**'
+
+      - name: Classify against a list that matches everything
+        id: all
+        uses: ./classify-changes
+        with:
+          event-name: ${{ github.event_name }}
+          base-sha: ${{ github.event.pull_request.base.sha }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
+          skippable-paths: |
+            **
+            .*
+            .*/**
+            **/.*
+            **/.*/**
+
+      - name: Assert the verdicts
+        env:
+          NONE: ${{ steps.none.outputs.run-tests }}/${{ steps.none.outputs.reason }}
+          ALL: ${{ steps.all.outputs.run-tests }}/${{ steps.all.outputs.reason }}
+          WANT_NONE: ${{ github.event_name == 'pull_request' && 'true/unmatched' || 'true/not-pull-request' }}
+          WANT_ALL: ${{ github.event_name == 'pull_request' && 'false/all-skippable' || 'true/not-pull-request' }}
+        run: |
+          echo "matches nothing: $NONE (want $WANT_NONE); matches everything: $ALL (want $WANT_ALL)"
+          [ "$NONE" = "$WANT_NONE" ] && [ "$ALL" = "$WANT_ALL" ]
+
+  skip-inside:
+    uses: ./.github/workflows/swift-test.yml
+    with:
+      runner: ${{ vars.RUNNER_MACOS || '["macos-26"]' }}
+      skip: true
+
+  skip-inside-bash:
+    uses: ./.github/workflows/bash-test.yml
+    with:
+      runner: ${{ vars.RUNNER_LINUX || '["ubuntu-latest"]' }}
+      script: ./tests/bump-tap-url-style.sh
+      skip: true
+
+  run-bash:
+    uses: ./.github/workflows/bash-test.yml
+    with:
+      runner: ${{ vars.RUNNER_LINUX || '["ubuntu-latest"]' }}
+      script: ./tests/bump-tap-url-style.sh
+      skip: false
+
+  skip-at-caller:
+    if: ${{ github.event_name == 'no-such-event' }}
+    uses: ./.github/workflows/swift-test.yml
+    with:
+      runner: ${{ vars.RUNNER_MACOS || '["macos-26"]' }}
+
+  skip-checks:
+    name: Skipped test workflows report as <caller> / test
+    needs: [skip-inside, skip-inside-bash, run-bash, skip-at-caller]
+    if: ${{ !cancelled() }}
+    runs-on: ${{ fromJson(vars.RUNNER_LINUX || '["ubuntu-latest"]') }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Assert check-run names, conclusions and runners
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: bash tests/assert-skip-check-runs.sh

@@ -145,6 +145,16 @@ on:
         required: false
         default: ''
         type: string
+      skip:
+        description: >
+          Skip the test job. It still reports, as a skipped `<caller> / test`
+          check that takes no runner, so a required `<caller> / test` check is
+          satisfied. Pass the verdict of classify-changes.yml, as
+          needs.classify.outputs.run-tests == 'false', and put
+          if: !cancelled() on the caller job. Defaults false.
+        required: false
+        default: false
+        type: boolean
     secrets:
       swift-pm-auth-token:
         description: >
@@ -165,6 +175,7 @@ on:
 
 jobs:
   test:
+    if: ${{ !inputs.skip }}
     runs-on: ${{ fromJson(inputs.runner) }}
     steps:
       - name: Checkout repository
