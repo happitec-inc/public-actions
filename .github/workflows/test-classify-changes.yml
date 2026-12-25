@@ -7,7 +7,8 @@ name: Test Classify Changes
 #               list that matches nothing must give true/unmatched, and a list
 #               that matches everything must give false/all-skippable.
 # skip-inside*  swift-test.yml and bash-test.yml with skip: true.
-# run-bash      bash-test.yml with skip: false: the control.
+# run-bash      bash-test.yml with skip left unset, as existing callers have
+#               it: the control.
 # skip-at-caller
 #               swift-test.yml skipped by if: on the caller job (the trap).
 # skip-checks   Reads this run's jobs from the API and asserts how each one
@@ -32,6 +33,10 @@ permissions:
   contents: read
   actions: read
   checks: read
+
+concurrency:
+  group: test-classify-changes-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 
 jobs:
   classifier:
@@ -106,7 +111,6 @@ jobs:
     with:
       runner: ${{ vars.RUNNER_LINUX || '["ubuntu-latest"]' }}
       script: ./tests/bump-tap-url-style.sh
-      skip: false
 
   skip-at-caller:
     if: ${{ github.event_name == 'no-such-event' }}

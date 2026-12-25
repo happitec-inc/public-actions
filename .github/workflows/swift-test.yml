@@ -150,8 +150,9 @@ on:
           Skip the test job. It still reports, as a skipped `<caller> / test`
           check that takes no runner, so a required `<caller> / test` check is
           satisfied. Pass the verdict of classify-changes.yml, as
-          needs.classify.outputs.run-tests == 'false', and put
-          if: !cancelled() on the caller job. Defaults false.
+          needs.classify.outputs.run-tests == 'false', and give the caller job
+          the if: from the caller example in classify-changes.yml. Defaults
+          false.
         required: false
         default: false
         type: boolean

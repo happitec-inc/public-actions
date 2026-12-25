@@ -23,6 +23,8 @@ name: Classify Changes
 #
 # A job with its own runs-on: takes
 #   if: ${{ !cancelled() && needs.classify.outputs.run-tests != 'false' }}
+# A job that needs other jobs too adds && needs.<job>.result == 'success' for
+# each, because !cancelled() alone runs it after they fail.
 #
 # Why git and not the pulls/files API: the API needs the caller to grant
 # pull-requests: read (callers grant contents: read) and caps at 3000 files.

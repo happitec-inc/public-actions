@@ -6,7 +6,7 @@
 #                   pass skip: true, so the job is skipped INSIDE the reusable.
 #                   Each must report a check-run named "<caller> / test",
 #                   conclusion skipped, with no runner (runner_name null).
-#   run-bash        passes skip: false. It must have run on a runner and passed.
+#   run-bash        leaves skip unset. It must have run on a runner and passed.
 #   skip-at-caller  has if: on the caller job (the trap). Must report as
 #                   "skip-at-caller", and "skip-at-caller / test" must NOT exist.
 #                   This is the negative control: the same assertion that passes
@@ -49,7 +49,7 @@ skipped_inside() { # CALLER
     || bad "check-run is '$check', wanted '$want<TAB>skipped'"
 }
 
-# The control: the same reusable with skip: false ran, on a runner, and passed.
+# The control: the same reusable with skip unset ran, on a runner, and passed.
 ran() { # CALLER
   local want="$1 / test" line conclusion runner
   line=$(row "$want")
