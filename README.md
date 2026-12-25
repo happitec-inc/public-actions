@@ -16,6 +16,8 @@ The workflows here are designed for public consumption: any external caller can 
 | Workflow | Purpose |
 |---|---|
 | [`.github/workflows/swift-test.yml`](.github/workflows/swift-test.yml) | Build and test a Swift package or Xcode project on macOS (SPM, `xcodebuild test`, multi-target app builds). |
+| [`.github/workflows/bash-test.yml`](.github/workflows/bash-test.yml) | Run a bash test script. |
+| [`.github/workflows/classify-changes.yml`](.github/workflows/classify-changes.yml) | Report whether a pull request changes only skippable files, such as docs, so `swift-test.yml` and `bash-test.yml` can skip through their `skip` input. |
 | [`.github/workflows/deploy-docc.yml`](.github/workflows/deploy-docc.yml) | Build Swift DocC documentation and publish to GitHub Pages. |
 
 Each workflow's own header comment carries detailed input/secret reference and example callers — start there.
@@ -59,6 +61,7 @@ If you skip this entirely, the workflow's input default — `'["macos-26"]'` for
 Each workflow's header documents its specific needs. Brief summary:
 
 - **`swift-test.yml`** — `contents: read`. Optional `swift-pm-auth-token` secret for SPM packages with private dependencies.
+- **`classify-changes.yml`** and **`bash-test.yml`** — `contents: read`.
 - **`deploy-docc.yml`** — `contents: read`, `pages: write`, `id-token: write`. Optional `swift-pm-auth-token` for private SPM deps.
 
 ## Caller prerequisites for `deploy-docc.yml`
